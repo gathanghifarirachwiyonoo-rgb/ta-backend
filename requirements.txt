@@ -1,0 +1,5 @@
+openai 
+uvicorn[standard]
+fastapi
+python-dotenv
+pydantic
