@@ -101,6 +101,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Backend Chatbot",
+    description="API status backend dan chatbot Universitas Pembangunan Jaya (UPJ).",
     version="0.1.0",
     lifespan=lifespan,
 )
@@ -120,7 +121,8 @@ class ChatRequest(BaseModel):
     message: str = Field(
         min_length=1,
         max_length=2000,
-        description="The user's message about UPJ information to the chatbot.",
+        description="Pertanyaan tentang UPJ, 1–2000 karakter dan tidak boleh hanya berisi spasi.",
+        examples=["Apa saja program studi yang tersedia di UPJ?"],
     )
 
     @field_validator("message")
@@ -133,24 +135,52 @@ class ChatRequest(BaseModel):
         return value
 
 class ChatbotResponse(BaseModel):
-    answer: str
-    model: str
-    duration_seconds: float
-    truncated: bool
+    answer: str = Field(description="Jawaban chatbot.")
+    model: str = Field(description="Nama model yang dilaporkan server model.")
+    duration_seconds: float = Field(description="Waktu pemrosesan di backend, dalam detik.")
+    truncated: bool = Field(description="True jika jawaban terpotong karena batas token.")
 
-@app.get("/")
+
+class HealthResponse(BaseModel):
+    status: str = Field(examples=["ok"])
+    service: str = Field(examples=["Backend Chatbot UPJ"])
+
+
+class ErrorResponse(BaseModel):
+    detail: str = Field(description="Pesan kesalahan.")
+
+@app.get("/", include_in_schema=False)
 async def root():
     return {"message": "Backend Chatbot UPJ is running. Use /api/chat to interact with the chatbot."}
 
-@app.get("/api/health")
+@app.get(
+    "/api/health",
+    tags=["Health"],
+    summary="Cek status backend",
+    description="Memastikan backend merespons. Tidak memeriksa koneksi ke server model.",
+    response_model=HealthResponse,
+    response_description="Backend merespons.",
+)
 async def health():
-    # Check the health of the backend service
     return {
         "status": "ok",
         "service": "Backend Chatbot UPJ"
     }
 
-@app.post("/api/chat", response_model=ChatbotResponse)
+@app.post(
+    "/api/chat",
+    tags=["Chat"],
+    summary="Kirim pertanyaan ke chatbot",
+    description="Mengirim satu pertanyaan tentang UPJ dan mengembalikan jawaban dari model.",
+    response_model=ChatbotResponse,
+    response_description="Jawaban chatbot dan metadata pemrosesan.",
+    responses={
+        500: {"model": ErrorResponse, "description": "Kesalahan internal pada server model."},
+        502: {"model": ErrorResponse, "description": "Autentikasi ke server model gagal, atau respons model kosong atau tidak sesuai."},
+        503: {"model": ErrorResponse, "description": "Server model sedang membatasi permintaan."},
+        504: {"model": ErrorResponse, "description": "Server model tidak dapat dihubungi atau tidak merespons tepat waktu."},
+    },
+)
 async def chat(payload: ChatRequest, request: Request):
     start = perf_counter()
     client = request.app.state.model_client
