@@ -138,6 +138,9 @@ class ChatbotResponse(BaseModel):
     duration_seconds: float
     truncated: bool
 
+@app.get("/")
+async def root():
+    return {"message": "Backend Chatbot UPJ is running. Use /api/chat to interact with the chatbot."}
 
 @app.get("/api/health")
 async def health():
